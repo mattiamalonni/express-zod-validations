@@ -1,4 +1,4 @@
-import express, { Express, NextFunction, Request, Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import {
   validateBody,
   ValidationError,
   type ValidationRequest,
-} from '../src/index';
+} from '../src/index.ts';
 
 describe('configuration', () => {
   let app: Express;
@@ -24,7 +24,7 @@ describe('configuration', () => {
       });
 
       app.use(expressZodValidations({ throwErrors: true }));
-      app.post('/test', validateBody(schema), (req: ValidationRequest, res) => {
+      app.post('/test', validateBody(schema), (_req: ValidationRequest, res) => {
         res.json({ success: true });
       });
 
@@ -45,7 +45,7 @@ describe('configuration', () => {
       const schema = z.object({ email: z.email() });
 
       app.use(expressZodValidations({ throwErrors: true }));
-      app.post('/test', validateBody(schema), (req, res) => {
+      app.post('/test', validateBody(schema), (_req, res) => {
         res.json({ success: true });
       });
 

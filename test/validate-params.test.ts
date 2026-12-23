@@ -1,8 +1,8 @@
-import express, { Express } from 'express';
+import express, { type Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { validateParams, type ValidationRequest } from '../src/index';
+import { validateParams, type ValidationRequest } from '../src/index.ts';
 
 describe('validateParams', () => {
   let app: Express;

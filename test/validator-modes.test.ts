@@ -1,4 +1,4 @@
-import express, { Express, NextFunction, Request, Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import {
   validateQueryAsync,
   ValidationError,
   type ValidationRequest,
-} from '../src/index';
+} from '../src/index.ts';
 
 describe('validator modes and edge cases', () => {
   let app: Express;

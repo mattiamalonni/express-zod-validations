@@ -1,4 +1,4 @@
-import express, { Express } from 'express';
+import express, { type Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import {
   validateParams,
   validateQuery,
   type ValidationRequest,
-} from '../src/index';
+} from '../src/index.ts';
 
 describe('overwriteRequest', () => {
   let app: Express;

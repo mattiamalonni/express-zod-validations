@@ -1,4 +1,4 @@
-import express, { Express, NextFunction, Request, Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import {
   validateBodyAsync,
   ValidationError,
   type ValidationRequest,
-} from '../src/index';
+} from '../src/index.ts';
 
 describe('validation options and error paths', () => {
   let app: Express;

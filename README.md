@@ -1,417 +1,180 @@
 # express-zod-validations
 
-[![npm version](https://img.shields.io/npm/v/express-zod-validations.svg)](https://www.npmjs.com/package/express-zod-validations)
-[![Publish](https://github.com/mattiamalonni/express-zod-validations/actions/workflows/publish.yml/badge.svg)](https://github.com/mattiamalonni/express-zod-validations/actions/workflows/publish.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)](https://www.typescriptlang.org/)
+[![npm](https://img.shields.io/npm/v/express-zod-validations)](https://www.npmjs.com/package/express-zod-validations)
+[![CI](https://github.com/mattiamalonni/express-zod-validations/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiamalonni/express-zod-validations/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/npm/l/express-zod-validations)](LICENSE)
 
-Type-safe Express middleware for validating requests using [Zod](https://github.com/colinhacks/zod).
+Validates the requests and the responses of [Express](https://expressjs.com) with [Zod](https://zod.dev), and gives their types to your handlers.
 
-## Features
-
-- 🛡️ **Type-safe validation** - Full TypeScript support with Zod schemas
-- ⚡ **Sync by default** - Uses `safeParse`; `validateAsync` helpers cover async transformations
-- 🎯 **Granular validation** - Validate body, params, query, and headers independently
-- 🔧 **Flexible error handling** - Choose between storing or throwing validation errors
-- 📦 **Zero config** - Works out of the box with sensible defaults
-
-## Installation
-
-```bash
-npm install express-zod-validations zod express
-```
-
-## Quick Start
-
-```typescript
+```ts
 import express from 'express';
+import { validated, validationErrorHandler } from 'express-zod-validations';
 import { z } from 'zod';
-import { validateBody, type ValidationRequest } from 'express-zod-validations';
-
 const app = express();
 app.use(express.json());
 
-// Define your schema
-const userSchema = z.object({
-  name: z.string().min(2),
-  email: z.email(),
-  age: z.number().int().positive().optional(),
-});
-
-// Annotate the handler to infer the validated values from the schema
-app.post(
-  '/users',
-  validateBody(userSchema),
-  (req: ValidationRequest<{ body: typeof userSchema }>, res) => {
-    // Check for errors (if throwErrors is false)
-    if (req.validationErrors?.body) {
-      return res.status(400).json({ issues: req.validationErrors.body.issues });
-    }
-
-    // `user` is inferred as { name: string; email: string; age?: number }
-    const user = req.validationValues?.body;
-    res.json({ message: 'User created', user });
-  },
-);
-
-app.listen(3000);
-```
-
-## Usage
-
-### Validate Different Request Parts
-
-```typescript
-import { z } from 'zod';
-import {
-  validateBody,
-  validateParams,
-  validateQuery,
-  validateHeaders,
-} from 'express-zod-validations';
-
-// `handler` below is your normal Express route handler
-// Body validation
-app.post('/users', validateBody(z.object({ name: z.string() })), handler);
-
-// URL params validation
-app.get('/users/:id', validateParams(z.object({ id: z.uuid() })), handler);
-
-// Query string validation
-app.get(
-  '/users',
-  validateQuery(z.object({ page: z.coerce.number().int().min(1).default(1) })),
-  handler,
-);
-
-// Headers validation
-app.get(
-  '/protected',
-  validateHeaders(z.object({ authorization: z.string().startsWith('Bearer ') })),
-  handler,
-);
-```
-
-### Validate Multiple Parts at Once
-
-```typescript
-import { z } from 'zod';
-import validate, { type ValidationRequest } from 'express-zod-validations';
-
-const schemas = {
-  params: z.object({ id: z.string().length(24) }),
-  body: z.object({ title: z.string(), content: z.string().min(10) }),
-  headers: z.object({ authorization: z.string() }),
-};
-
-app.put('/posts/:id', validate(schemas), (req: ValidationRequest<typeof schemas>, res) => {
-  // All validated values are available and inferred from `schemas`
-  const { params, body, headers } = req.validationValues ?? {};
-  res.json({ params, body, headers });
-});
-```
-
-### Chain Multiple Validators
-
-```typescript
-const authSchema = z.object({ authorization: z.string().startsWith('Bearer ') });
-const idSchema = z.object({ id: z.uuid() });
-const postSchema = z.object({ title: z.string(), content: z.string().min(10) });
+const params = z.object({ id: z.coerce.number() });
+const body = z.object({ title: z.string().min(2) });
 
 app.put(
   '/posts/:id',
-  validateHeaders(authSchema),
-  validateParams(idSchema),
-  validateBody(postSchema),
-  postsController.update, // your route handler
+  validated({ params, body }, async (request, response) => {
+    request.params.id; // number
+    request.body.title; // string
+    response.json(await updatePost(request.params.id, request.body));
+  }),
+);
+
+app.use(validationErrorHandler());
+```
+
+The handler runs only if the request is valid. Otherwise the client receives a 400, in the [standard format](https://www.rfc-editor.org/rfc/rfc9457) of the errors of an API:
+
+```json
+{
+  "type": "about:blank",
+  "title": "The request is not valid",
+  "status": 400,
+  "errors": [
+    {
+      "in": "body",
+      "pointer": "#/title",
+      "detail": "Too small: expected string to have >=2 characters",
+      "code": "too_small"
+    }
+  ]
+}
+```
+
+## Installation
+
+```sh
+npm install express-zod-validations express zod
+```
+
+It needs Express 4.17 or 5, Zod 4, also as Zod Mini, and Node.js 18 or later. It works with both `import` and `require`.
+
+## `validated`
+
+```ts
+validated(schemas, handler, options?)
+```
+
+`schemas` can have `params`, `query`, `body`, `headers`, `cookies` and `signedCookies`, which need [cookie-parser](https://github.com/expressjs/cookie-parser), and [`response`](#responses).
+
+- `request` has the values returned by the schemas, with their types. They are also in `request.validationValues`.
+- The schemas can be asynchronous.
+- The errors of the handler go to the error handler of Express, also in Express 4 and if it is asynchronous.
+- `options` are the ones of Zod, such as `error`.
+
+## Middleware
+
+Use `validate` when you cannot wrap the handler, for example to protect a whole router:
+
+```ts
+import { validate, validateHeaders, validateQuery } from 'express-zod-validations';
+
+router.use(validateHeaders(headers, { throwErrors: true }));
+router.get('/posts', validateQuery(query, { throwErrors: true }), listPosts);
+router.put('/posts/:id', validate({ params, body }, { throwErrors: true }), updatePost);
+```
+
+There are `validateHeaders`, `validateParams`, `validateQuery`, `validateBody` and `validateCookies`. If a schema is asynchronous, add `Async` to the name, such as `validateAsync` and `validateBodyAsync`.
+
+### Options
+
+| Option             | Default | Description                                                                                      |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------ |
+| `throwErrors`      | `false` | Sends an error to the error handler of Express, and does not run the next handlers.              |
+| `overwriteRequest` | `false` | Replaces the values of the request with the validated ones. The headers are added to the others. |
+
+> [!IMPORTANT]
+> Without `throwErrors`, the next handler runs **also if the request is not valid**, and it must check `request.validationErrors`.
+
+Set them once for all the middleware that comes later:
+
+```ts
+import { expressZodValidations } from 'express-zod-validations';
+
+app.use(expressZodValidations({ throwErrors: true, overwriteRequest: true }));
+```
+
+The same argument accepts the options of Zod.
+
+### Without `throwErrors`
+
+```ts
+import { validateBody, type ValidationRequest } from 'express-zod-validations';
+
+app.post(
+  '/posts',
+  validateBody(body),
+  (request: ValidationRequest<{ body: typeof body }>, response) => {
+    if (request.validationErrors?.body) {
+      response.status(400).render('form', { error: request.validationErrors.body });
+      return;
+    }
+    const post = request.validationValues?.body; // { title: string } | undefined
+  },
 );
 ```
 
-## Configuration
+`validationErrors` has the errors of Zod, and `validationValues` has only the values that are valid.
 
-### Global Configuration
+## Responses
 
-Set default behavior for all validations:
+A `response` schema makes sure that you never send something that you did not mean to, such as a password. It removes the properties that it does not have, and gives its type to `response.json`:
 
-```typescript
-import express from 'express';
-import { expressZodValidations } from 'express-zod-validations';
+```ts
+const user = z.object({ id: z.number(), name: z.string() });
 
-const app = express();
-
-app.use(
-  expressZodValidations({
-    throwErrors: true, // Throw errors instead of storing them
-    overwriteRequest: true, // Replace req.body, req.params, etc. with parsed values
+app.get(
+  '/users/:id',
+  validated({ params, response: user }, async (request, response) => {
+    response.json(await findUser(request.params.id)); // sends only id and name
   }),
 );
 ```
 
-#### Options
+It is about the responses with a 2xx status, sent with `response.json` or `response.send` and an object. If one is not valid, Express receives a `ResponseValidationError` with the status 500, because the bug is in the server. `validateResponse(schema)` does the same as a middleware. The schema cannot be asynchronous.
 
-- **`throwErrors`** (default: `false`)
-  When `true`, validation errors are passed to `next(error)`, triggering your Express error handler.
-  When `false`, errors are stored in `req.validationErrors` and execution continues.
-  With `validate()` on multiple parts, only the **first** failing key is thrown, and **no** results
-  are written to the request (validation is atomic).
+## Errors
 
-- **`overwriteRequest`** (default: `false`)
-  When `true`, replaces `req.body`, `req.params` and `req.query` with the parsed and transformed
-  values from Zod. `req.headers` is **merged** rather than replaced, so standard headers such as
-  `host` and `content-type` survive even when the schema strips unknown keys.
-  When `false`, parsed values are stored in `req.validationValues`.
-  Parsed values are always available in `req.validationValues`, regardless of this option.
+`validationErrorHandler()` answers to the requests that are not valid, and leaves every other error to the next error handler. You can choose another status or title:
 
-### Per-Request Configuration
-
-The global configuration is stored on the request, so any middleware placed **before** the
-validator can override it for a single route:
-
-```typescript
-app.post(
-  '/admin',
-  (req, _res, next) => {
-    (req as ValidationRequest).validationConfigs = { throwErrors: true };
-    next();
-  },
-  validateBody(userSchema),
-  handler,
-);
+```ts
+app.use(validationErrorHandler({ status: 422, title: 'Check your data' }));
 ```
 
-The `ValidationRequest` type is imported from the package.
+For another format, write your own error handler:
 
-### Per-Route Validation Options
-
-Pass Zod parsing options as a second parameter:
-
-```typescript
-validateBody(userSchema, {
-  // Zod v4 parse option (the old Zod v3 `errorMap` no longer exists)
-  error: (issue) => `Custom error: ${issue.path.join('.')}`,
-});
-```
-
-### Sync vs Async Validation
-
-`validate` and `validateBody` / `validateParams` / `validateQuery` / `validateHeaders` use Zod's
-synchronous `safeParse` and return a plain middleware. When a schema contains async refinements or
-transforms, use the `validateAsync` variants (`validateAsync`, `validateBodyAsync`,
-`validateParamsAsync`, `validateQueryAsync`, `validateHeadersAsync`), which call `safeParseAsync`:
-
-```typescript
-import { validateBodyAsync } from 'express-zod-validations';
-
-declare function isAvailable(username: string): Promise<boolean>;
-
-const userSchema = z.object({
-  username: z.string().refine(async (value) => isAvailable(value), 'already taken'),
-});
-
-app.post('/users', validateBodyAsync(userSchema), handler);
-```
-
-Using an async schema with the synchronous helpers forwards Zod's
-`Encountered Promise during synchronous parse` error to `next(error)`.
-
-## Accessing Validation Results
-
-### Validated Values
-
-```typescript
-app.post(
-  '/users',
-  validateBody(userSchema),
-  (req: ValidationRequest<{ body: typeof userSchema }>, res) => {
-    // Original request body (untransformed)
-    console.log(req.body);
-
-    // Validated and transformed data
-    console.log(req.validationValues?.body);
-  },
-);
-```
-
-### Validation Errors
-
-When `throwErrors` is `false`, errors are accessible via `req.validationErrors`:
-
-```typescript
-app.post('/users', validateBody(userSchema), (req: ValidationRequest, res) => {
-  if (req.validationErrors?.body) {
-    return res.status(400).json({
-      error: 'Validation failed',
-      issues: req.validationErrors.body.issues,
-    });
-  }
-
-  // Process valid data
-  res.json(req.validationValues?.body);
-});
-```
-
-## TypeScript Support
-
-The middleware extends the Express `Request` type. `ValidationRequest` is generic: pass the
-schemas you used so `validationValues` is inferred instead of being `unknown`. Without a type
-argument the values keep their default `unknown` type.
-
-```typescript
-import { z } from 'zod';
-import { validateBody, ValidationError, type ValidationRequest } from 'express-zod-validations';
-
-const userSchema = z.object({ name: z.string(), email: z.email() });
-
-app.post(
-  '/users',
-  validateBody(userSchema),
-  (req: ValidationRequest<{ body: typeof userSchema }>, res) => {
-    // `body` is inferred as { name: string; email: string }
-    const body = req.validationValues?.body;
-    req.validationErrors?.body;
-    res.json(body);
-  },
-);
-
-// ValidationError extends ZodError and carries the failing key
-declare const someZodError: z.ZodError;
-const error = new ValidationError('body', someZodError);
-console.log(error.key);
-```
-
-## Error Handling
-
-### Option 1: Store Errors (Default)
-
-```typescript
-app.post('/users', validateBody(userSchema), (req: ValidationRequest, res) => {
-  if (req.validationErrors?.body) {
-    // Zod v4 exposes `issues`, not the old `.errors`
-    return res.status(400).json({ issues: req.validationErrors.body.issues });
-  }
-  // Handle valid request
-});
-```
-
-### Option 2: Throw Errors
-
-```typescript
+```ts
 import { ValidationError } from 'express-zod-validations';
 
-// Enable globally
-app.use(expressZodValidations({ throwErrors: true }));
-
-// Add error handler
-app.use((err, req, res, next) => {
-  if (err instanceof ValidationError) {
-    // Zod v4 exposes `issues`, not the old `.errors`
-    return res.status(400).json({ key: err.key, issues: err.issues });
-  }
-  next(err);
+app.use((error, request, response, next) => {
+  if (!(error instanceof ValidationError)) return next(error);
+  response.status(error.status).json({ message: 'Check your data', errors: error.errors });
 });
 ```
 
-## Advanced Examples
+| Property | Description                                                       |
+| -------- | ----------------------------------------------------------------- |
+| `errors` | The errors of Zod for each part of the request that is not valid. |
+| `key`    | The first of those parts. `issues` is about this one.             |
+| `status` | `400`, which Express uses without an error handler.               |
 
-### Query String Coercion
-
-Query parameters are always strings. Use `z.coerce` for automatic type conversion:
-
-```typescript
-const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  sort: z.enum(['asc', 'desc']).default('asc'),
-});
-
-app.get(
-  '/posts',
-  validateQuery(paginationSchema),
-  (req: ValidationRequest<{ query: typeof paginationSchema }>, res) => {
-    const { page, limit, sort } = req.validationValues?.query ?? {};
-    // page and limit are numbers, not strings
-    res.json({ page, limit, sort });
-  },
-);
-```
-
-### Transform and Sanitize Data
-
-```typescript
-const createUserSchema = z.object({
-  email: z.email().toLowerCase(),
-  name: z.string().trim().min(2),
-  bio: z
-    .string()
-    .trim()
-    .optional()
-    .transform((val) => val || null),
-});
-
-app.post(
-  '/users',
-  validateBody(createUserSchema),
-  (req: ValidationRequest<{ body: typeof createUserSchema }>, res) => {
-    // Email is lowercased, name is trimmed, empty bio becomes null
-    const user = req.validationValues?.body;
-    res.json(user);
-  },
-);
-```
-
-### Allow Unknown Fields
-
-By default, Zod strips unknown properties. To change this:
-
-```typescript
-// Allow extra fields (Zod v4 name; `.passthrough()` still works as an alias)
-const schema = z.object({ name: z.string() }).loose();
-
-// Strict mode - error on extra fields
-const strictSchema = z.object({ name: z.string() }).strict();
-```
-
-## API Reference
-
-### Functions
-
-- `validate(props, options?)` - Validate multiple request parts (sync)
-- `validateBody(schema, options?)` - Validate request body (sync)
-- `validateParams(schema, options?)` - Validate URL parameters (sync)
-- `validateQuery(schema, options?)` - Validate query string (sync)
-- `validateHeaders(schema, options?)` - Validate headers (sync)
-- `validateAsync(props, options?)` - Validate multiple parts with `safeParseAsync`
-- `validateBodyAsync(schema, options?)` - Async body validation
-- `validateParamsAsync(schema, options?)` - Async params validation
-- `validateQueryAsync(schema, options?)` - Async query validation
-- `validateHeadersAsync(schema, options?)` - Async headers validation
-- `expressZodValidations(config)` - Set global configuration
-- default export: `validate` (same signature as the named export)
-
-Release notes are in [CHANGELOG.md](./CHANGELOG.md).
-
-### Types
-
-- `ValidationRequest<S>` - Extended Express Request; `S` infers `validationValues`
-- `ValidationConfigs` - Configuration options type
-- `ValidationErrors` - Validation errors object type
-- `ValidationValues<S>` - Validated values, inferred from `S`
-- `ValidationError` - Thrown error with a `key` and Zod v4 `issues`
+It is also a `ZodError`. `toProblemDetails(error)`, or `toProblemDetails(request.validationErrors)`, returns the standard format without sending it.
 
 ## Development
 
-Development uses Node 22.22 (see `.node-version`) because the `oxlint.config.ts` and
-`oxfmt.config.ts` TypeScript configs require Node >= 22.18. The published package still supports
-Node >= 20.19.
-
-```bash
-npm test           # vitest
-npm run typecheck  # tsc (including type tests)
-npm run lint       # oxlint
-npm run format     # oxfmt (write)
-npm run build      # tsc (library only)
+```sh
+npm install
+npm run check # formatting, lint, types and tests
+npm run build
 ```
+
+Publishing a GitHub release whose tag is the version in `package.json` publishes the package to npm.
 
 ## License
 
-MIT
+[MIT](LICENSE)

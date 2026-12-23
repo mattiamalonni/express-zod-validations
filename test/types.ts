@@ -7,7 +7,7 @@ import {
   validateBodyAsync,
   type ValidationRequest,
   type ValidationValues,
-} from '../src/index';
+} from '../src/index.ts';
 
 const schema = z.object({
   name: z.string(),

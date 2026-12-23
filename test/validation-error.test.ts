@@ -1,4 +1,4 @@
-import express, { Express, NextFunction, Request, Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ZodError, z } from 'zod';
@@ -8,7 +8,7 @@ import {
   validateBody,
   validateParams,
   validateQuery,
-} from '../src/index';
+} from '../src/index.ts';
 
 describe('ValidationError', () => {
   describe('class shape', () => {
@@ -111,7 +111,7 @@ describe('ValidationError', () => {
       app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
         expect(err).toBeInstanceOf(ValidationError);
         expect((err as ValidationError).issues.length).toBeGreaterThan(0);
-        expect((err as ValidationError).issues[0].path).toContain('email');
+        expect((err as ValidationError).issues[0]?.path).toContain('email');
         res.status(422).end();
       });
 

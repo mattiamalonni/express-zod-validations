@@ -2,8 +2,7 @@ import { defineConfig } from 'oxfmt';
 
 export default defineConfig({
   printWidth: 100,
-  semi: true,
   singleQuote: true,
-  trailingComma: 'all',
+  sortPackageJson: false,
   ignorePatterns: ['dist/**'],
 });

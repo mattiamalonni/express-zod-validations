@@ -1,8 +1,8 @@
-import express, { Express } from 'express';
+import express, { type Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { validateBody, type ValidationRequest } from '../src/index';
+import { validateBody, type ValidationRequest } from '../src/index.ts';
 
 describe('advanced', () => {
   let app: Express;
@@ -158,11 +158,11 @@ describe('advanced', () => {
       app.post(
         '/test',
         validateBody(schema),
-        (req, res, next) => {
+        (_req, _res, next) => {
           middlewareCalled = true;
           next();
         },
-        (req, res) => {
+        (_req, res) => {
           res.json({ middlewareCalled });
         },
       );

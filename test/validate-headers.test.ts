@@ -1,8 +1,8 @@
-import express, { Express } from 'express';
+import express, { type Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { validateHeaders, type ValidationRequest } from '../src/index';
+import { validateHeaders, type ValidationRequest } from '../src/index.ts';
 
 describe('validateHeaders', () => {
   let app: Express;
@@ -17,7 +17,7 @@ describe('validateHeaders', () => {
       authorization: z.string().startsWith('Bearer '),
     });
 
-    app.get('/protected', validateHeaders(schema), (req: ValidationRequest, res) => {
+    app.get('/protected', validateHeaders(schema), (_req: ValidationRequest, res) => {
       res.json({ authenticated: true });
     });
 

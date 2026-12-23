@@ -1,13 +1,4 @@
-# Dependencies
-node_modules/
+/node_modules
+/dist
 
-# Build
-dist/
 *.tgz
-
-# Coverage
-coverage/
-
-# OS
-.DS_Store
-Thumbs.db

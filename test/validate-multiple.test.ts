@@ -1,8 +1,8 @@
-import express, { Express } from 'express';
+import express, { type Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { validate, validateBody, validateHeaders, type ValidationRequest } from '../src/index';
+import { validate, validateBody, validateHeaders, type ValidationRequest } from '../src/index.ts';
 
 describe('validate multiple parts', () => {
   let app: Express;
@@ -61,7 +61,7 @@ describe('validate multiple parts', () => {
     });
 
     it('should handle empty validation schema', async () => {
-      app.post('/test', validate({}), (req: ValidationRequest, res) => {
+      app.post('/test', validate({}), (_req: ValidationRequest, res) => {
         res.json({ success: true });
       });
 

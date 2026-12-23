@@ -2,13 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.3.0
+
+### Added
+
+- `validated`, which runs a handler only with valid values, and gives it their types.
+- `validationErrorHandler` and `toProblemDetails`, for the standard format of errors, RFC 9457.
+- `validateResponse`, and the `response` schema of `validated`, which check what you send.
+- `validateCookies` and `validateSignedCookies`.
+- `throwErrors` and `overwriteRequest` also as options of each middleware.
+- `errors`, with the errors of every part of the request, and `status` in `ValidationError`.
+- Express 4, Node.js 18, `require` and Zod Mini.
 
 ### Changed
 
-- Added `retry: 1` to Vitest to guard against rare intermittent supertest failures, ignored local
-  `*.tgz` artifacts, switched the npm badge to shields.io and included `vitest.config.ts` in the
-  typecheck.
+- An invalid request with `throwErrors` and without an error handler has the status 400 instead of 500.
+- An unknown part of the request, such as `validate({ boby: schema })`, throws an error instead of validating nothing.
+- `validateAsync` validates the parts at the same time.
+
+### Fixed
+
+- Every error of Zod was an `instanceof ValidationError`, so an error handler could answer 400 to a bug of the server. `ValidationError` is also an `Error` now, with a stack.
 
 ## 0.2.1 - 2026-11-26
 
