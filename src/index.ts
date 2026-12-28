@@ -14,5 +14,6 @@ export {
   validateAsync,
   validated,
   validateResponse,
+  validateResponseAsync,
 } from './middleware.ts';
 export type * from './types.ts';

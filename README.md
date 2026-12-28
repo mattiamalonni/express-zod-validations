@@ -60,9 +60,10 @@ It needs Express 4.17 or 5, Zod 4, also as Zod Mini, and Node.js 18 or later. It
 validated(schemas, handler, options?)
 ```
 
-`schemas` can have `params`, `query`, `body`, `headers`, `cookies` and `signedCookies`, which need [cookie-parser](https://github.com/expressjs/cookie-parser), and [`response`](#responses).
+`schemas` can have `params`, `query`, `body`, `headers`, `cookies` and `signedCookies` (both kinds of cookies need [cookie-parser](https://github.com/expressjs/cookie-parser); signed cookies also need a secret), and [`response`](#responses).
 
 - `request` has the values returned by the schemas, with their types. They are also in `request.validationValues`.
+- The names in the schema of the `headers` must be lowercase, such as `x-api-key`, because Node.js converts them. Otherwise the app does not start.
 - The schemas can be asynchronous.
 - The errors of the handler go to the error handler of Express, also in Express 4 and if it is asynchronous.
 - `options` are the ones of Zod, such as `error`.
@@ -79,7 +80,7 @@ router.get('/posts', validateQuery(query, { throwErrors: true }), listPosts);
 router.put('/posts/:id', validate({ params, body }, { throwErrors: true }), updatePost);
 ```
 
-There are `validateHeaders`, `validateParams`, `validateQuery`, `validateBody` and `validateCookies`. If a schema is asynchronous, add `Async` to the name, such as `validateAsync` and `validateBodyAsync`.
+There are `validateHeaders`, `validateParams`, `validateQuery`, `validateBody`, `validateCookies` and `validateSignedCookies`. If a schema is asynchronous, add `Async` to the name, such as `validateAsync` and `validateBodyAsync`.
 
 ### Options
 
@@ -99,7 +100,10 @@ import { expressZodValidations } from 'express-zod-validations';
 app.use(expressZodValidations({ throwErrors: true, overwriteRequest: true }));
 ```
 
-The same argument accepts the options of Zod.
+The same argument accepts the options of Zod. If you use it again, for example in a router, it changes only the options that you give.
+
+> [!WARNING]
+> If a request goes on after a router that uses it, the options of the router apply to the next routes too. To turn off `throwErrors` only for some routes, give the option to their middleware.
 
 ### Without `throwErrors`
 
@@ -136,7 +140,25 @@ app.get(
 );
 ```
 
-It is about the responses with a 2xx status, sent with `response.json` or `response.send` and an object. If one is not valid, Express receives a `ResponseValidationError` with the status 500, because the bug is in the server. `validateResponse(schema)` does the same as a middleware. The schema cannot be asynchronous.
+It is about the responses with a 2xx status, sent with `response.json`, `response.jsonp`, or `response.send` and an object. If one is not valid, Express receives a `ResponseValidationError` with the status 500, because the bug is in the server. `validateResponse(schema)` does the same as a middleware. If the schema is asynchronous, use `validateResponseAsync(schema)`, because `validated` does not accept it as `response`.
+
+To validate also the other statuses, use a schema for each one:
+
+```ts
+app.get(
+  '/users/:id',
+  validated({ params, response: { 200: user, 404: problem } }, async (request, response) => {
+    const found = await findUser(request.params.id);
+    if (found) response.json(found);
+    else response.status(404).json({ code: 'user_not_found' });
+  }),
+);
+```
+
+A 2xx status without a schema is an error, and the other ones without a schema are not validated.
+
+- Your error handler must answer with a status that is not 2xx and does not have a schema, or its response is validated too.
+- The schema receives the object that you send, before `toJSON`. If a model of your ORM needs it, send `model.toJSON()`.
 
 ## Errors
 

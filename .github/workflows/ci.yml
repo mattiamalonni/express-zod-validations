@@ -26,6 +26,7 @@ jobs:
       - run: npm run check
       - run: npm run build
       - run: npm run check:package
+      - run: npm run check:consumer
 
       # The development tools need a recent Node.js, the package does not: try the build on the oldest supported version
       - uses: actions/setup-node@v7

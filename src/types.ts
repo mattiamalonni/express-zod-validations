@@ -26,13 +26,16 @@ export type ValidationValues<S extends ValidationProps = ValidationProps> = {
 };
 
 export interface ValidationRequest<S extends ValidationProps = ValidationProps> extends Request {
-  validationConfigs?: ValidationConfigs;
+  validationConfigs?: ValidationOptions;
   validationErrors?: ValidationErrors;
   validationValues?: ValidationValues<S>;
 }
 
+/** The schema of the responses with a 2xx status, or a schema for each status. */
+export type ResponseSchema = Schema | { readonly [status: number]: Schema };
+
 /** The schemas of `validated`, which can include the one of the response. */
-export type ValidatedProps = ValidationProps & { response?: Schema | undefined };
+export type ValidatedProps = ValidationProps & { response?: ResponseSchema | undefined };
 
 type OutputOf<S, Key extends string, Default> =
   S extends Record<Key, infer Known extends Schema> ? Output<Known> : Default;
@@ -60,7 +63,18 @@ export type ValidatedResponse<S extends ValidatedProps> = S extends {
   response: infer Known extends Schema;
 }
   ? Response<Input<Known>>
-  : Response;
+  : S extends { response: infer Known extends { readonly [status: number]: Schema } }
+    ? ResponseByStatus<Known>
+    : Response;
+
+/** Its JSON must follow the schema of the status, which is 200 without `response.status`. */
+type ResponseByStatus<S extends { readonly [status: number]: Schema }> = Omit<
+  Response<S extends { 200: infer Known extends Schema } ? Input<Known> : never>,
+  'status'
+> & {
+  status<Status extends keyof S & number>(status: Status): Response<Input<S[Status]>>;
+  status(status: number): Response;
+};
 
 export type ValidatedHandler<S extends ValidatedProps> = (
   request: ValidatedRequest<S>,

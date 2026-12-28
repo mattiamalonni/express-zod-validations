@@ -1,6 +1,6 @@
 {
   "name": "express-zod-validations",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Express middleware that validates requests and responses with Zod, and infers the types of your handlers",
   "keywords": [
     "zod",
@@ -58,6 +58,7 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
     "check:package": "publint --strict && attw --pack .",
+    "check:consumer": "node test/consumer.mjs",
     "prepublishOnly": "npm run check && npm run build && npm run check:package"
   },
   "peerDependencies": {

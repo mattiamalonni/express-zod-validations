@@ -6,13 +6,13 @@ import type { ValidationErrors, ValidationKey } from './types.ts';
 /** The error that the error handler of Express receives when a request is not valid. */
 export class ValidationError extends BaseError {
   /** The first part of the request that is not valid. */
-  readonly key: string;
+  readonly key: ValidationKey;
   /** The errors of all the parts that are not valid. */
   readonly errors: ValidationErrors;
   /** The status that Express gives to the response. */
   readonly status: number = 400;
 
-  constructor(key: string, cause: SchemaError, errors: ValidationErrors = { [key]: cause }) {
+  constructor(key: ValidationKey, cause: SchemaError, errors: ValidationErrors = { [key]: cause }) {
     super(cause);
     this.name = 'ValidationError';
     this.key = key;

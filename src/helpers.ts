@@ -61,3 +61,16 @@ export const validateCookiesAsync = <S extends Schema>(
   cookies: S,
   options?: ValidationOptions,
 ): ReturnType<typeof validateAsync<{ cookies: S }>> => validateAsync({ cookies }, options);
+
+/** Validates the signed cookies, which need `cookie-parser` with a secret. */
+export const validateSignedCookies = <S extends Schema>(
+  signedCookies: S,
+  options?: ValidationOptions,
+): ReturnType<typeof validate<{ signedCookies: S }>> => validate({ signedCookies }, options);
+
+/** Validates the signed cookies, which need `cookie-parser` with a secret, also with an asynchronous schema. */
+export const validateSignedCookiesAsync = <S extends Schema>(
+  signedCookies: S,
+  options?: ValidationOptions,
+): ReturnType<typeof validateAsync<{ signedCookies: S }>> =>
+  validateAsync({ signedCookies }, options);

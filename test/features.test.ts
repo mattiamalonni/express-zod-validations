@@ -1,5 +1,11 @@
 import cookieParser from 'cookie-parser';
-import express5, { type ErrorRequestHandler, type RequestHandler } from 'express';
+import express5, {
+  type ErrorRequestHandler,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 // @ts-expect-error -- the types of Express 4 are not installed
 import express4 from 'express-4';
 import request from 'supertest';
@@ -21,6 +27,9 @@ import {
   validateQuery,
   validateQueryAsync,
   validateResponse,
+  validateResponseAsync,
+  validateSignedCookies,
+  validateSignedCookiesAsync,
   ValidationError,
   validationErrorHandler,
   type ValidationRequest,
@@ -110,6 +119,25 @@ describe.each([
       cookies: { theme: 'dark' },
     });
     expect((await agent.get('/').set('Cookie', 'theme=red')).body.errors).toEqual(['cookies']);
+  });
+
+  it('validates signed cookies', async () => {
+    const { app, finish } = createApp();
+    const theme = z.object({ theme: z.enum(['dark', 'light']) });
+    app.get('/set', (_, res) => {
+      res.cookie('theme', 'dark', { signed: true });
+      res.status(204).end();
+    });
+    app.get('/', validateSignedCookies(theme), sendState);
+    app.get('/async', validateSignedCookiesAsync(theme), sendState);
+    finish();
+    const agent = request.agent(app);
+    await agent.get('/set');
+    for (const path of ['/', '/async']) {
+      expect((await agent.get(path)).body.values).toEqual({ signedCookies: { theme: 'dark' } });
+      const invalid = await request(app).get(path).set('Cookie', 'theme=dark');
+      expect(invalid.body.errors).toEqual(['signedCookies']);
+    }
   });
 
   it('supports Zod Mini', async () => {
@@ -262,6 +290,138 @@ describe.each([
       expect([wrong.status, wrong.body]).toEqual([500, { name: 'ResponseValidationError' }]);
       expect(errors).toEqual([expect.any(ResponseValidationError)]);
     });
+
+    it('applies its options to the response schema', async () => {
+      const { app, errors, finish } = createApp();
+      app.get(
+        '/',
+        validated(
+          { response: post },
+          (_, res) => {
+            res.json({} as never);
+          },
+          { error: () => 'CUSTOM_RESPONSE_ERROR' },
+        ),
+      );
+      const response = await finish().get('/');
+      expect(response.status).toBe(500);
+      const [error] = errors as [ResponseValidationError];
+      expect(error.issues[0]?.message).toBe('CUSTOM_RESPONSE_ERROR');
+    });
+  });
+
+  it.each(['json', 'jsonp'] as const)(
+    'does not send a second invalid response with %s before an asynchronous error handler',
+    async (method) => {
+      const { app, finish } = createApp();
+      const schema = z.object({ id: z.number() });
+      const sendTwice = (_: unknown, res: Response) => {
+        res[method]({ password: 'secret' });
+        res[method]({ password: 'secret' });
+      };
+      app.get('/handler', validated({ response: schema }, sendTwice as never));
+      app.get('/middleware', validateResponse(schema), sendTwice as never);
+      app.use(async (_error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        if (!res.headersSent) res.status(500).json({ slow: true });
+      });
+      const agent = finish();
+      for (const path of ['/handler', '/middleware']) {
+        const response = await agent.get(path);
+        expect(response.status).toBe(500);
+        expect(response.text).not.toContain('secret');
+      }
+    },
+  );
+
+  it('validates each status with its schema', async () => {
+    const { app, errors, finish } = createApp();
+    const response = { 200: post, 404: z.object({ code: z.string() }) };
+    app.get(
+      '/:status',
+      validated({ params: z.object({ status: z.coerce.number() }), response }, (req, res) => {
+        const { status } = req.params;
+        const secret = { title: 'ab', code: 'none', password: 'secret' };
+        if (status === 200) res.json(secret);
+        else if (status === 404) res.status(404).json(secret);
+        else if (status === 1) {
+          // @ts-expect-error -- the code is missing
+          res.status(404).json({ title: 'ab' });
+        } else if (status === 2) {
+          // @ts-expect-error -- the title is missing
+          res.json({ code: 'none' });
+        } else res.status(status).json(secret);
+      }),
+    );
+    const agent = finish();
+    expect((await agent.get('/200')).body).toEqual({ title: 'ab' });
+    const missing = await agent.get('/404');
+    expect([missing.status, missing.body]).toEqual([404, { code: 'none' }]);
+    expect((await agent.get('/409')).body).toHaveProperty('password');
+    expect(errors).toEqual([]);
+    for (const path of ['/1', '/2', '/201']) {
+      const wrong = await agent.get(path);
+      expect(wrong.status).toBe(500);
+      expect(wrong.text).not.toContain('secret');
+    }
+    expect(errors.map((error) => error instanceof ResponseValidationError)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('validates the response with an asynchronous schema', async () => {
+    const { app, errors, finish } = createApp();
+    const schema = z.object({
+      id: z.number().refine(async (id) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (id === 3) throw new Error('The refinement failed');
+        return id !== 2;
+      }),
+    });
+    app.use(validateResponseAsync({ 201: schema }));
+    app.get('/twice', (_, res) => {
+      res.status(201).json({ id: 1, password: 'secret' });
+      res.json({ id: 4 });
+    });
+    app.get('/throw', (_, res) => {
+      res.status(201).json({ id: 1 });
+      throw new Error('The handler failed');
+    });
+    app.get('/:id', (req, res) => {
+      res.status(201).json({ id: Number(req.params.id), password: 'secret' });
+      // It does not change the response, which was already decided
+      res.status(202);
+    });
+    const agent = finish();
+    const valid = await agent.get('/1');
+    expect([valid.status, valid.body]).toEqual([201, { id: 1 }]);
+    expect((await agent.get('/twice')).body).toEqual({ id: 1 });
+    expect(errors).toEqual([]);
+    expect((await agent.get('/2')).body).toEqual({ name: 'ResponseValidationError' });
+    expect((await agent.get('/3')).status).toBe(500);
+    expect((await agent.get('/throw')).status).toBe(500);
+    expect(errors).toHaveLength(3);
+  });
+
+  it('validates what is sent with jsonp', async () => {
+    const { app, errors, finish } = createApp();
+    const schema = z.object({ id: z.number() });
+    app.get('/valid', validateResponse(schema), (_, res) => {
+      res.jsonp({ id: 1, password: 'secret' });
+    });
+    app.get('/invalid', validateResponse(schema), (_, res) => {
+      res.jsonp({ password: 'secret' });
+    });
+    const agent = finish();
+    expect((await agent.get('/valid')).body).toEqual({ id: 1 });
+    const { text } = await agent.get('/valid?callback=load');
+    expect(text).toContain('load({"id":1})');
+    const invalid = await agent.get('/invalid');
+    expect(invalid.status).toBe(500);
+    expect(invalid.text).not.toContain('secret');
+    expect(errors).toEqual([expect.any(ResponseValidationError)]);
   });
 
   it('validates what is sent with send and json', async () => {
@@ -331,5 +491,25 @@ describe('errors', () => {
   it('refuse a part that does not exist', () => {
     expect(() => validate({ boby: post } as never)).toThrow('Cannot validate "boby"');
     expect(() => validateParams(undefined as never)).not.toThrow();
+  });
+
+  it('refuse a header that is not lowercase', () => {
+    const headers = z.object({ 'X-Id': z.string().optional() });
+    const message = 'use "x-id"';
+    expect(() => validateHeaders(headers)).toThrow(message);
+    expect(() => validated({ headers }, () => {})).toThrow(message);
+    expect(() => validateHeaders(headers.transform((value) => value))).toThrow(message);
+    expect(() => validateHeaders(headers.and(z.object({ a: z.string() })))).toThrow(message);
+    expect(() => validateHeaders(z.union([headers, z.object({})]).optional())).toThrow(message);
+    expect(() => validateHeaders(mini.object({ 'X-Id': mini.string() }))).toThrow(message);
+    // The names of these are not the ones of Node.js
+    expect(() => validateHeaders(z.preprocess(() => ({ 'X-Id': '1' }), headers))).not.toThrow();
+    expect(() => validateHeaders(z.record(z.string(), z.unknown()))).not.toThrow();
+    expect(() => validateBody(headers)).not.toThrow();
+  });
+
+  it('refuse a response schema that is not for a status', () => {
+    expect(() => validateResponse({ ok: post } as never)).toThrow('must be statuses');
+    expect(() => validateResponse({ 99: post })).toThrow('must be statuses');
   });
 });

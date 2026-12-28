@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.4.0
+
+### Added
+
+- A schema for each status of the response, such as `response: { 200: user, 404: problem }`.
+- `validateResponseAsync`, for the responses with an asynchronous schema.
+
+### Changed
+
+- The type of `key` in `ValidationError`, also in its constructor, is `ValidationKey` instead of `string`.
+- The type of `validationConfigs` in `ValidationRequest` also has the options of Zod.
+- `expressZodValidations` adds its options to the ones of a previous `expressZodValidations`, instead of replacing all of them. Without this, `{ error }` in a router turned off the `throwErrors` of the app.
+- A schema of the headers with a name that is not lowercase, such as `X-Api-Key`, throws an error when the app starts. It could never find the header.
+- After a response that is not valid, the next ones with a 2xx status are validated too, also the one of an error handler, which must use another status.
+
+### Fixed
+
+- `validateSignedCookies` and `validateSignedCookiesAsync` were missing, although the changelog of 0.3.0 had the first one.
+- `expressZodValidations` ignored the options of Zod, such as `error`. Now they apply to all the middleware that comes later, including `validateResponse`, and each middleware can replace them.
+- `validated` did not use its options for the `response` schema, so a custom `error` now also changes the messages of `ResponseValidationError`.
+- A handler that sent a second response after one that was not valid could send it without validation, if the error handler was asynchronous.
+- `response.jsonp` sent the body without validating it, also with the properties that the `response` schema does not have.
+
 ## 0.3.0
 
 ### Added
